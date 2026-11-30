@@ -64,10 +64,6 @@
           <velocity>1</velocity>
         </limit>
 
-        <dynamics>
-          <spring_reference>0</spring_reference>
-          <spring_stiffness>0</spring_stiffness>
-        </dynamics>
       </axis>
 
     </joint>
@@ -128,10 +124,6 @@
           <velocity>1</velocity>
         </limit>
 
-        <dynamics>
-          <spring_reference>0</spring_reference>
-          <spring_stiffness>0</spring_stiffness>
-        </dynamics>
       </axis>
 
     </joint>
@@ -192,10 +184,6 @@
           <velocity>1</velocity>
         </limit>
 
-        <dynamics>
-          <spring_reference>0</spring_reference>
-          <spring_stiffness>0</spring_stiffness>
-        </dynamics>
       </axis>
 
     </joint>
@@ -256,10 +244,6 @@
           <velocity>1</velocity>
         </limit>
 
-        <dynamics>
-          <spring_reference>0</spring_reference>
-          <spring_stiffness>0</spring_stiffness>
-        </dynamics>
       </axis>
 
     </joint>
@@ -391,10 +375,6 @@
     <!-- PUBLICATION DES ETATS DES ARTICULATIONS   -->
     <!-- ========================================= -->
 
-    <plugin
-      filename="ignition-gazebo-joint-state-publisher-system"
-      name="ignition::gazebo::systems::JointStatePublisher">
-    </plugin>
 
   </model>
 
