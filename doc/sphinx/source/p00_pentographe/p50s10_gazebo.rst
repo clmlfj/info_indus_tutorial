@@ -23,30 +23,21 @@ utilisation sur le système réel.
 2. Architecture de la simulation
 ================================
 
-La simulation Gazebo repose sur le même modèle géométrique inverse que
-la visualisation dans RViz.
-
-Les coordonnées X et Y du crayon sont transmises au package
-``pentographe_kinematics``, qui calcule les orientations absolues
-des quatre bras.
-
-Le nœud ``joint_bridge`` convertit ensuite ces orientations en angles
-articulaires. En mode Gazebo, seuls les angles des deux moteurs sont
-transmis aux contrôleurs de position.
-
-La communication entre ROS 2 et Gazebo est assurée par le package
-``ros_gz_bridge``.
-
-Les contrôleurs appliquent les efforts nécessaires aux articulations
-motorisées. Le moteur physique calcule alors le mouvement du mécanisme
-en tenant compte des contraintes imposées par les différentes liaisons.
+La simulation réutilise la chaîne de commande décrite dans
+:ref:`visualisation_rviz` jusqu'au nœud ``joint_bridge``.
+En mode Gazebo, celui-ci transmet uniquement les deux angles moteurs
+aux contrôleurs de position via ``ros_gz_bridge``. Le moteur physique
+calcule le mouvement des articulations passives.
 
 
 2.1. Schéma de communication
 ----------------------------
 
-.. TODO : Ajouter le schéma de communication de la simulation Gazebo.
+.. figure:: resources/img/schema_communication_gazebo.svg
+   :align: center
+   :width: 50%
 
+   Schéma de communication pour la simulation du pentographe dans Gazebo.
 
 2.2. Rôle des différents composants
 -----------------------------------
@@ -187,47 +178,27 @@ l'interface RQT soit ouverte.
 Si la simulation est en pause, cliquer sur le bouton Play
 dans Gazebo avant d'envoyer une position cible.
 
-.. TODO : Ajouter une capture d'écran de Gazebo après le lancement.
+.. figure:: resources/img/gazebo_visualisation.png
+   :align: center
+   :width: 80%
+
+   Visualisation du pentographe dans Gazebo après le lancement de la simulation.
 
 
 3.4. Commande de la position du crayon depuis RQT
 -------------------------------------------------
 
-L'interface RQT utilisée est identique à celle de la visualisation
-dans RViz.
+La commande depuis RQT est identique à celle décrite dans
+:ref:`visualisation_rviz` (partie 3.3). Publier une position cible sur
+``/pen_target`` en mètres dans le repère ``repere_pen``, avec Z = 0.
+Les contrôleurs déplacent progressivement les moteurs vers leurs consignes.
 
-La position cible du crayon est transmise sur le topic
-``/pen_target`` de type ``geometry_msgs/msg/Point``.
 
-Les coordonnées sont exprimées en mètres dans le repère
-``repere_pen``.
+.. figure:: resources/img/gazebo_commande_rqt.png
+   :align: center
+   :width: 90%
 
-Depuis l'interface RQT :
-
-#. Sélectionner le topic ``/pen_target`` dans le plugin Message Publisher.
-#. Renseigner les coordonnées X et Y souhaitées.
-#. Laisser la coordonnée Z à zéro.
-#. Activer la publication du message.
-
-Par exemple :
-
-.. list-table::
-   :header-rows: 1
-
-   * - Paramètre
-     - Valeur (m)
-   * - x
-     - 0.10
-   * - y
-     - 0.15
-   * - z
-     - 0.00
-
-Les contrôleurs de position déplacent progressivement les articulations
-motorisées vers leurs consignes.
-
-.. TODO : Ajouter une capture d'écran de l'interface RQT.
-
+   Commande de la position cible du crayon depuis RQT et visualisation du mouvement dans Gazebo.
 
 3.5. Commande de la position du crayon depuis un terminal
 ---------------------------------------------------------
@@ -323,33 +294,19 @@ Le modèle est enregistré dans le fichier :
 La version 1.9 du format SDF est utilisée.
 
 
-Définition des pièces
-~~~~~~~~~~~~~~~~~~~~~
+Réutilisation de la géométrie URDF
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Comme dans l'URDF, le mécanisme est composé de cinq corps :
+Les cinq corps, les modèles COLLADA, les décalages visuels et les quatre
+liaisons pivot reprennent la géométrie décrite dans
+:ref:`visualisation_rviz` (partie 4.2). Les axes de rotation sont orientés
+suivant Y du modèle.
 
-.. list-table::
-   :header-rows: 1
+Dans le SDF, les positions et orientations sont définies par la balise
+``<pose>`` (x, y, z, roll, pitch, yaw), en mètres et radians. L'attribut
+``relative_to`` permet de préciser le repère de référence.
 
-   * - Nom
-     - Description
-   * - ``base``
-     - Bâti
-   * - ``link1``
-     - Bras gauche
-   * - ``link2``
-     - Avant-bras gauche
-   * - ``link3``
-     - Avant-bras droit
-   * - ``link4``
-     - Bras droit
-
-Chaque corps est défini par une balise ``<link>``.
-
-La balise ``<visual>`` permet d'associer le modèle COLLADA
-correspondant à chaque corps.
-
-Par exemple, pour le bras gauche :
+Par exemple, pour le modèle visuel du bras gauche :
 
 .. code-block:: xml
    :caption: pentographe.sdf
@@ -363,59 +320,6 @@ Par exemple, pour le bras gauche :
        </mesh>
      </geometry>
    </visual>
-
-La balise ``<pose>`` contient six valeurs :
-
-.. code-block:: text
-
-   x y z roll pitch yaw
-
-Les translations sont exprimées en mètres et les rotations en radians.
-
-Les décalages des modèles 3D sont conservés par rapport au fichier URDF,
-afin de positionner correctement les pièces autour de leurs articulations.
-
-
-Définition des articulations
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Les quatre articulations initialement définies dans l'URDF sont
-reprises dans le modèle SDF.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Articulation
-     - Parent
-     - Enfant
-     - Position relative (m)
-   * - ``joint_moteur_gauche``
-     - base
-     - link1
-     - (-0.08, 0.08, 0.07)
-   * - ``joint_coude_gauche``
-     - link1
-     - link2
-     - (0, 0, -0.08)
-   * - ``joint_moteur_droit``
-     - base
-     - link4
-     - (0.058, 0.08, 0.07)
-   * - ``joint_coude_droit``
-     - link4
-     - link3
-     - (0.0322, 0, -0.0721)
-
-Toutes ces articulations sont de type pivot (``revolute``).
-
-Leur axe de rotation est défini suivant l'axe Y du modèle :
-
-.. code-block:: xml
-   :caption: pentographe.sdf
-
-   <axis>
-     <xyz>0 1 0</xyz>
-   </axis>
 
 
 Fixation du bâti
@@ -439,8 +343,9 @@ Une liaison fixe est donc ajoutée entre le monde Gazebo et le corps
 Repère de commande du crayon
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Le repère ``repere_pen`` est conservé dans le modèle SDF afin
-de garder la même convention géométrique que dans RViz.
+Le repère fixe de commande ``repere_pen`` conserve la convention
+présentée dans :ref:`visualisation_rviz` (partie 4.2). Dans le SDF,
+il est défini à l'aide de balises ``<frame>`` :
 
 .. code-block:: xml
    :caption: pentographe.sdf
@@ -448,13 +353,8 @@ de garder la même convention géométrique que dans RViz.
    <frame name="fixation_repere_pen" attached_to="base">
      <pose>-0.08 0.08 0.07 -1.5708 0 0</pose>
    </frame>
-
    <frame name="repere_pen" attached_to="fixation_repere_pen"/>
 
-Ce repère est fixe par rapport au bâti. Il correspond au repère
-dans lequel les positions cibles du crayon sont exprimées.
-
-Il ne représente pas la position instantanée du crayon.
 
 Fermeture de la chaîne cinématique
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -469,33 +369,11 @@ entre les deux avant-bras.
 Une cinquième liaison pivot, nommée ``joint_fermeture``, est donc
 ajoutée entre ``link2`` et ``link3``.
 
-.. graphviz::
+.. figure:: resources/img/schema_chaine_fermee.svg
    :align: center
+   :width: 50%
 
-   graph chaine_fermee {
-       node [shape=box, style="rounded,filled", fillcolor="#E8F0FE"];
-
-       base [label="base"];
-       link1 [label="link1"];
-       link2 [label="link2"];
-       link3 [label="link3"];
-       link4 [label="link4"];
-
-       base -- link1 [label="Moteur gauche"];
-       link1 -- link2 [label="Coude gauche"];
-       base -- link4 [label="Moteur droit"];
-       link4 -- link3 [label="Coude droit"];
-
-       link2 -- link3 [
-           label="joint_fermeture",
-           color="#C0392B",
-           fontcolor="#C0392B",
-           penwidth=2
-       ];
-
-       {rank=same; link1; link4;}
-       {rank=same; link2; link3;}
-   }
+   Fermeture de la chaîne cinématique du pentographe dans Gazebo.
 
 
 Calcul de la position de la liaison
@@ -768,29 +646,10 @@ correcteur et non la position angulaire demandée.
 
       </plugin>
 
-.. dropdown:: Configuration du contrôleur du moteur droit
+Le contrôleur droit reprend les mêmes paramètres, avec
+``joint_moteur_droit`` et le topic ``/pentographe/moteur_droit/cmd_pos``.
+Les deux configurations figurent dans le fichier SDF complet ci-dessous.
 
-   .. code-block:: xml
-      :caption: pentographe.sdf
-
-      <plugin
-        filename="ignition-gazebo-joint-position-controller-system"
-        name="ignition::gazebo::systems::JointPositionController">
-
-        <joint_name>joint_moteur_droit</joint_name>
-
-        <topic>/pentographe/moteur_droit/cmd_pos</topic>
-
-        <p_gain>2.0</p_gain>
-        <i_gain>0.0</i_gain>
-        <d_gain>0.1</d_gain>
-
-        <cmd_max>0.3</cmd_max>
-        <cmd_min>-0.3</cmd_min>
-
-        <initial_position>0.0</initial_position>
-
-      </plugin>
 
 Les articulations passives ne possèdent pas de contrôleurs.
 Leur mouvement résulte des contraintes mécaniques du système.
@@ -930,119 +789,13 @@ le pentographe dès son importation.
 Adaptation du nœud joint_bridge
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Le même nœud ``joint_bridge`` est utilisé pour RViz et Gazebo.
+Le modèle géométrique inverse, les dimensions Creo et la conversion des
+angles sont communs à RViz et Gazebo. Leur mise en place est décrite dans
+:ref:`visualisation_rviz` (parties 4.3 et 4.4).
 
-Un paramètre nommé ``mode`` permet de sélectionner le fonctionnement
-souhaité.
-
-.. list-table::
-   :header-rows: 1
-
-   * - Mode
-     - Informations publiées
-     - Destination
-   * - ``rviz``
-     - Les quatre angles articulaires.
-     - ``/joint_states``
-   * - ``gazebo``
-     - Les deux angles des moteurs.
-     - Topics de commande des moteurs.
-
-
-Réutilisation du modèle géométrique inverse
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-La simulation réutilise le modèle géométrique inverse du package
-``pentographe_kinematics``. Le fichier ``simulation_gazebo.launch.py``
-appelle ``rviz_joint_state.launch.py``, qui charge les dimensions du
-modèle Creo définies dans ``pentographe_creo.yaml``.
-
-Le modèle reçoit la position cible sur ``/pen_target`` et transmet les
-orientations absolues des bras sur ``/pantograph_angles`` au nœud
-``joint_bridge``.
-
-Pour le détail du modèle géométrique inverse, consulter la partie de
-la documentation consacrée à la cinématique.
-
-
-Conversion des angles
-^^^^^^^^^^^^^^^^^^^^^
-
-Les orientations absolues calculées par le modèle géométrique inverse
-ne correspondent pas directement aux positions articulaires attendues
-par les contrôleurs Gazebo.
-
-Il faut tenir compte :
-
-- De l'orientation initiale des bras dans le modèle Creo.
-- Du changement de convention entre le repère mathématique et le
-  repère du modèle 3D.
-- Du caractère relatif des angles articulaires.
-
-Les coordonnées des articulations utilisées dans le nœud
-``joint_bridge`` sont les suivantes :
-
-.. list-table::
-   :header-rows: 1
-
-   * - Point
-     - X (mm)
-     - Z (mm)
-   * - MG : moteur gauche
-     - -80
-     - 70
-   * - MD : moteur droit
-     - 58
-     - 70
-   * - CG : coude gauche
-     - -80
-     - -10
-   * - CD : coude droit
-     - 90.2
-     - -2.1
-   * - P : fermeture
-     - 19.834
-     - -131.7
-
-L'orientation initiale d'un segment AB dans le plan XZ est
-calculée avec la fonction atan2 :
-
-.. math::
-
-   \alpha_{AB} = \operatorname{atan2}(Z_B-Z_A,\ X_B-X_A)
-
-Les orientations initiales des deux bras motorisés sont donc :
-
-.. math::
-
-   \alpha_1 = \operatorname{atan2}(Z_{CG}-Z_{MG},\
-   X_{CG}-X_{MG})
-
-.. math::
-
-   \alpha_4 = \operatorname{atan2}(Z_{CD}-Z_{MD},\
-   X_{CD}-X_{MD})
-
-En notant :math:`\theta_1` et :math:`\theta_4` les orientations
-absolues reçues du modèle géométrique inverse, les consignes
-des moteurs sont calculées par :
-
-.. math::
-
-   q_G = N(\alpha_1+\theta_1)
-
-.. math::
-
-   q_D = N(\alpha_4+\theta_4)
-
-La fonction N permet de normaliser les angles :
-
-.. math::
-
-   N(q) = \operatorname{atan2}(\sin(q),\cos(q))
-
-Le résultat est ainsi ramené dans l'intervalle
-:math:`[-\pi,\pi]`.
+Le launch réutilise ``rviz_joint_state.launch.py``, qui charge
+``pentographe_creo.yaml``. Le paramètre ``mode`` du nœud ``joint_bridge``
+est fixé à ``gazebo`` afin de publier uniquement les deux consignes moteurs.
 
 
 Publication des consignes
@@ -1070,12 +823,9 @@ En mode Gazebo, seuls les angles des deux moteurs sont publiés.
 Les angles des articulations passives sont également calculés
 par le nœud, mais ne sont pas transmis aux contrôleurs Gazebo.
 
-.. dropdown:: Code source complet du nœud joint_bridge
+Le code complet du nœud est disponible dans :ref:`visualisation_rviz`
+(partie 4.4).
 
-   .. literalinclude:: ../../../../ros2_ws/src/pentographe_description/pentographe_description/joint_bridge.py
-      :caption: joint_bridge.py
-      :language: python
-      :linenos:
 
 Communication entre ROS 2 et Gazebo
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1151,38 +901,11 @@ Le fichier de lancement est enregistré dans :
 
 Ordre de démarrage
 ~~~~~~~~~~~~~~~~~~
-
-.. graphviz::
+.. figure:: resources/img/schema_lancement_gazebo.svg
    :align: center
+   :width: 60%
 
-   digraph lancement_gazebo {
-       rankdir=TB;
-       node [shape=box, style="rounded,filled", fillcolor="#E8F0FE"];
-
-       start [label="Lancement du fichier launch"];
-       gazebo [label="Démarrage de Gazebo\nMoteur physique Bullet"];
-       wait [label="Attente de 5 secondes"];
-       spawn [label="Importation du modèle SDF"];
-       check [label="Importation réussie ?", shape=diamond];
-       stop [label="Arrêt du lancement", fillcolor="#FCE4E4"];
-       bridge [label="ros_gz_bridge"];
-       kine [label="Modèle géométrique inverse"];
-       joint [label="joint_bridge\nMode Gazebo"];
-       wait_rqt [label="Attente de 3 secondes"];
-       rqt [label="Ouverture de RQT"];
-
-       start -> gazebo -> wait -> spawn -> check;
-
-       check -> stop [label="Non"];
-       check -> bridge [label="Oui"];
-       check -> kine;
-       check -> joint;
-       check -> wait_rqt;
-       wait_rqt -> rqt;
-
-       {rank=same; bridge; kine; joint; wait_rqt;}
-   }
-
+   Ordre de démarrage des composants de la simulation Gazebo.
 
 Lancement de Gazebo
 ~~~~~~~~~~~~~~~~~~~
@@ -1277,24 +1000,10 @@ des autres composants lancés.
 Configuration de RQT
 ~~~~~~~~~~~~~~~~~~~~
 
-Le fichier ``pentographe.perspective`` contient la configuration
-de l'interface RQT utilisée pour commander le pentographe.
+La perspective RQT ``config/pentographe.perspective`` est réutilisée
+et chargée automatiquement par le launch. Sa création est décrite dans
+:ref:`visualisation_rviz` (partie 4.7).
 
-Cette configuration est commune aux simulations RViz et Gazebo.
-
-Elle est chargée automatiquement au lancement :
-
-.. code-block:: python
-   :caption: simulation_gazebo.launch.py
-
-   rqt = ExecuteProcess(
-       cmd=[
-           'rqt',
-           '--perspective-file',
-           perspective_file
-       ],
-       output='screen'
-   )
 
 .. dropdown:: Code source complet du fichier simulation_gazebo.launch.py
 
@@ -1330,24 +1039,9 @@ Les dossiers ``sdf`` et ``worlds`` sont ajoutés à la liste
    (os.path.join('share', package_name, 'worlds'),
     glob('worlds/*.sdf')),
 
-Le nœud ``joint_bridge`` est déclaré comme exécutable ROS 2
-dans les points d'entrée :
-
-.. code-block:: python
-   :caption: setup.py
-
-   entry_points={
-       'console_scripts': [
-           'joint_bridge = pentographe_description.joint_bridge:main',
-       ],
-   },
-
-.. dropdown:: Code source complet de setup.py
-
-   .. literalinclude:: ../../../../ros2_ws/src/pentographe_description/setup.py
-      :caption: setup.py
-      :language: python
-      :linenos:
+Les autres ressources et le point d'entrée de ``joint_bridge`` sont
+communs à RViz. Voir :ref:`visualisation_rviz` (partie 4.9) pour le
+fichier ``setup.py`` complet.
 
 
 Configuration de package.xml
@@ -1362,99 +1056,9 @@ dans le fichier ``package.xml`` :
    <exec_depend>ros_gz_sim</exec_depend>
    <exec_depend>ros_gz_bridge</exec_depend>
 
-Le package dépend également du package de calcul géométrique :
+Les autres dépendances et le fichier ``package.xml`` complet sont
+présentés dans :ref:`visualisation_rviz` (partie 4.9).
 
-.. code-block:: xml
-   :caption: package.xml
-
-   <exec_depend>pentographe_kinematics</exec_depend>
-
-Les dépendances nécessaires à RQT sont également déclarées.
-
-.. dropdown:: Code source complet de package.xml
-
-   .. literalinclude:: ../../../../ros2_ws/src/pentographe_description/package.xml
-      :caption: package.xml
-      :language: xml
-      :linenos:
 
 Après modification de ces fichiers, recompiler le package en suivant
 la procédure présentée dans la partie 3.2.
-
-
-5. Limites et validation de la simulation
-=========================================
-
-5.1. Validation réalisée
-------------------------
-
-Les essais réalisés ont permis de vérifier qualitativement :
-
-- Le lancement automatique de Gazebo et de RQT.
-- L'importation du modèle SDF.
-- La transmission des consignes de position depuis ROS 2.
-- Le déplacement des articulations motorisées.
-- Le mouvement des articulations passives.
-- La conservation visuelle de la fermeture du mécanisme.
-
-La simulation a notamment été testée avec les positions cibles
-suivantes :
-
-.. list-table::
-   :header-rows: 1
-
-   * - Configuration
-     - X (m)
-     - Y (m)
-     - Z (m)
-   * - 1
-     - 0.07
-     - 0.15
-     - 0.00
-   * - 2
-     - 0.10
-     - 0.15
-     - 0.00
-
-.. TODO : Ajouter les captures d'écran des essais.
-
-
-5.2. Limites du modèle actuel
------------------------------
-
-La simulation constitue une première représentation physique
-du mécanisme.
-
-Cependant, plusieurs simplifications ont été réalisées :
-
-- Les masses et les inerties ne sont pas issues de mesures réelles.
-- Les centres de masse sont simplifiés.
-- Les collisions entre les pièces ne sont pas modélisées.
-- Les contrôleurs ne reproduisent pas précisément le comportement
-  des moteurs Dynamixel.
-- Les dimensions du modèle géométrique sont arrondies au millimètre.
-- La position réelle du crayon dans Gazebo n'est pas retransmise
-  vers ROS 2.
-- La précision de positionnement du crayon n'a pas été mesurée
-  quantitativement.
-
-La simulation permet donc de vérifier le fonctionnement général
-du mécanisme, mais ne constitue pas encore une validation
-complète de son comportement dynamique.
-
-
-5.3. Améliorations possibles
-----------------------------
-
-Pour améliorer la représentativité de la simulation, les étapes
-suivantes pourront être réalisées :
-
-- Récupérer les masses, centres de masse et inerties depuis Creo.
-- Ajouter les géométries de collision.
-- Identifier les caractéristiques réelles des moteurs Dynamixel.
-- Ajuster les paramètres des contrôleurs de position.
-- Récupérer les états articulaires simulés dans ROS 2.
-- Mesurer la position simulée du crayon.
-- Comparer la position cible et la position obtenue.
-- Comparer les résultats de simulation avec les essais réalisés
-  sur le système réel.
