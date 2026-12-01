@@ -3,6 +3,7 @@ import math
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64
 
 
 class JointBridge(Node):
@@ -10,158 +11,89 @@ class JointBridge(Node):
     def __init__(self):
         super().__init__('joint_bridge')
 
-        self.subscription = self.create_subscription(
-            JointState,
-            '/joint_commands',
-            self.callback,
-            10
-        )
+        # Mode de fonctionnement : rviz ou gazebo
+        self.declare_parameter('mode', 'rviz')
+        self.mode = self.get_parameter('mode').value
 
-        self.publisher = self.create_publisher(
-            JointState,
-            '/joint_states',
-            10
-        )
+        if self.mode not in ('rviz', 'gazebo'):
+            raise ValueError(f'Mode inconnu : {self.mode}')
 
-        # Dimensions de la CAO (mm)
-        self.l0 = 138.0
-        self.l1 = 80.0
-        self.l2 = 157.0
-        self.l3 = 147.0
-        self.l4 = 79.0
-
-        # Coordonnees des articulations dans le repere Creo
-        # Plan XZ, en millimetres
+        # Coordonnees des articulations issues de Creo (mm)
         self.MG = (-80.0, 70.0)
         self.MD = (58.0, 70.0)
 
         self.CG = (-80.0, -10.0)
         self.CD = (90.2, -2.1)
 
-        # Point de jonction mesure dans Creo
         self.P = (19.834, -131.7)
 
-        # Orientations initiales des bras moteurs
-        self.alpha1 = math.atan2(
-            self.CG[1] - self.MG[1],
-            self.CG[0] - self.MG[0]
+        # Orientations initiales des bras
+        self.alpha1 = self.orientation(self.MG, self.CG)
+        self.alpha2 = self.orientation(self.CG, self.P)
+        self.alpha3 = self.orientation(self.CD, self.P)
+        self.alpha4 = self.orientation(self.MD, self.CD)
+
+        # Reception des angles absolus
+        self.subscription = self.create_subscription(
+            JointState,
+            '/pantograph_angles',
+            self.callback,
+            10
         )
 
-        self.alpha4 = math.atan2(
-            self.CD[1] - self.MD[1],
-            self.CD[0] - self.MD[0]
-        )
+        # Publishers selon le mode de simulation
+        if self.mode == 'rviz':
 
-        # Orientations initiales des avant-bras
-        self.alpha2 = math.atan2(
-            self.P[1] - self.CG[1],
-            self.P[0] - self.CG[0]
-        )
+            self.publisher = self.create_publisher(
+                JointState,
+                '/joint_states',
+                10
+            )
 
-        self.alpha3 = math.atan2(
-            self.P[1] - self.CD[1],
-            self.P[0] - self.CD[0]
-        )
+        elif self.mode == 'gazebo':
+
+            self.pub_gauche = self.create_publisher(
+                Float64,
+                '/pentographe/moteur_gauche/cmd_pos',
+                10
+            )
+
+            self.pub_droit = self.create_publisher(
+                Float64,
+                '/pentographe/moteur_droit/cmd_pos',
+                10
+            )
 
         self.get_logger().info(
-            'Joint bridge demarre - fermeture pantographe'
+            f'Joint Bridge demarre en mode {self.mode}'
+        )
+
+    @staticmethod
+    def orientation(point_a, point_b):
+        """Calcule l'orientation d'un segment."""
+        return math.atan2(
+            point_b[1] - point_a[1],
+            point_b[0] - point_a[0]
         )
 
     @staticmethod
     def normaliser(angle):
+        """Ramene un angle entre -pi et pi."""
         return math.atan2(
             math.sin(angle),
             math.cos(angle)
         )
 
-    def callback(self, msg):
+    def convertir_angles(self, angles):
+        """Convertit les angles absolus en angles articulaires."""
 
-        if 'q1' not in msg.name or 'q4' not in msg.name:
-            return
+        # Passage du repere mathematique au repere Creo
+        theta1 = -angles['theta1']
+        theta2 = -angles['theta2']
+        theta3 = -angles['theta3']
+        theta4 = -angles['theta4']
 
-        q1 = msg.position[msg.name.index('q1')]
-        q4 = msg.position[msg.name.index('q4')]
-
-        l0 = self.l0
-        l1 = self.l1
-        l2 = self.l2
-        l3 = self.l3
-        l4 = self.l4
-
-        # ----------------------------------------
-        # 1. Position des coudes
-        # Repere mathematique XY d'Andreea
-        # ----------------------------------------
-
-        A2 = (
-            l1 * math.cos(q1),
-            l1 * math.sin(q1)
-        )
-
-        A4 = (
-            l0 + l4 * math.cos(q4),
-            l4 * math.sin(q4)
-        )
-
-        # ----------------------------------------
-        # 2. Calcul du point de fermeture A3
-        # ----------------------------------------
-
-        dx = A4[0] - A2[0]
-        dy = A4[1] - A2[1]
-
-        d = math.hypot(dx, dy)
-
-        if (
-            d < 1e-9
-            or d > l2 + l3
-            or d < abs(l2 - l3)
-        ):
-            self.get_logger().warn(
-                'Configuration inaccessible'
-            )
-            return
-
-        a = (
-            l2**2 - l3**2 + d**2
-        ) / (2.0 * d)
-
-        h = math.sqrt(
-            max(0.0, l2**2 - a**2)
-        )
-
-        ux = dx / d
-        uy = dy / d
-
-        A3 = (
-            A2[0] + a * ux - h * uy,
-            A2[1] + a * uy + h * ux
-        )
-
-        # ----------------------------------------
-        # 3. Orientations absolues
-        # ----------------------------------------
-
-        theta1 = q1
-        theta4 = q4
-
-        theta2 = math.atan2(
-            A3[1] - A2[1],
-            A3[0] - A2[0]
-        )
-
-        theta3 = math.atan2(
-            A3[1] - A4[1],
-            A3[0] - A4[0]
-        )
-
-        # ----------------------------------------
-        # 4. Angles moteurs dans l'URDF
-        #
-        # Une rotation positive autour de Y
-        # diminue l'angle dans le plan XZ.
-        # ----------------------------------------
-
+        # Angles relatifs des moteurs
         moteur_gauche = self.normaliser(
             self.alpha1 - theta1
         )
@@ -170,13 +102,7 @@ class JointBridge(Node):
             self.alpha4 - theta4
         )
 
-        # ----------------------------------------
-        # 5. Angles des coudes
-        #
-        # On tient compte de l'orientation
-        # initiale des avant-bras dans Creo.
-        # ----------------------------------------
-
+        # Angles relatifs des coudes
         coude_gauche = self.normaliser(
             self.alpha2 - theta2 - moteur_gauche
         )
@@ -185,37 +111,67 @@ class JointBridge(Node):
             self.alpha3 - theta3 - moteur_droit
         )
 
-        # ----------------------------------------
-        # 6. Publication des articulations
-        # ----------------------------------------
-
-        sortie = JointState()
-
-        sortie.header.stamp = (
-            self.get_clock().now().to_msg()
+        return (
+            moteur_gauche,
+            coude_gauche,
+            moteur_droit,
+            coude_droit
         )
 
-        sortie.name = [
+    def callback(self, msg):
+
+        angles = dict(zip(msg.name, msg.position))
+
+        noms_requis = [
+            'theta1',
+            'theta2',
+            'theta3',
+            'theta4'
+        ]
+
+        if not all(nom in angles for nom in noms_requis):
+            return
+
+        positions = self.convertir_angles(angles)
+
+        if self.mode == 'rviz':
+            self.publier_rviz(positions)
+
+        elif self.mode == 'gazebo':
+            self.publier_gazebo(positions)
+
+    def publier_rviz(self, positions):
+        """Publie les quatre angles pour RViz."""
+
+        msg = JointState()
+
+        msg.header.stamp = self.get_clock().now().to_msg()
+
+        msg.name = [
             'joint_moteur_gauche',
             'joint_coude_gauche',
             'joint_moteur_droit',
             'joint_coude_droit'
         ]
 
-        sortie.position = [
-            moteur_gauche,
-            coude_gauche,
-            moteur_droit,
-            coude_droit
-        ]
+        msg.position = list(positions)
 
-        self.publisher.publish(sortie)
+        self.publisher.publish(msg)
 
-        self.get_logger().info(
-            f'Point de fermeture : '
-            f'X={A3[0]:.1f} mm, '
-            f'Y={A3[1]:.1f} mm'
-        )
+    def publier_gazebo(self, positions):
+        """Publie uniquement les angles des moteurs."""
+
+        moteur_gauche = positions[0]
+        moteur_droit = positions[2]
+
+        msg_gauche = Float64()
+        msg_gauche.data = moteur_gauche
+
+        msg_droit = Float64()
+        msg_droit.data = moteur_droit
+
+        self.pub_gauche.publish(msg_gauche)
+        self.pub_droit.publish(msg_droit)
 
 
 def main(args=None):
