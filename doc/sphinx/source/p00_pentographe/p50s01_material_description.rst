@@ -106,7 +106,7 @@ Interface et alimentation Dynamixel
 
 Les moteurs sont pilotés par une interface **U2D2** (ROBOTIS) associée à une
 **U2D2 Power Hub Board**. Le mains arrive par une prise IEC sur le boîtier ; un
-interrupteur permet de couper l'alimentation des moteurs.
+interrupteur permet de couper l'alimentation des moteurs.Néanmoins on remarqu'il manque un câble pour relier la raspberrypi et l'interface U2D2.
 
 .. figure:: resources/img/boitier_dynamixel.jpg
    :align: center
